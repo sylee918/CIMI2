@@ -179,6 +179,9 @@
 !     from Khazanov 2019
 ! June 26, 2025
 !   - Add cross diffusion of VLF waves
+! December 22, 2026
+!   - Update H+-H and O+-H CX cross sections to Lindsay & Stebbings (2005),
+!     JGR 110, A12213, Table 1 (Revised by SYLee)
 !*******************************************************************************
 
   module constants
