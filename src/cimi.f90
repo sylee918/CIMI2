@@ -2649,13 +2649,16 @@
   subroutine find_ceSigma
 !***********************************************************************
 ! Routine calculates the cross sections of charge exchange
+! Revised by SYLee (2026-12-22): Updated H+-H and O+-H CX cross sections
+!   to Lindsay & Stebbings (2005), JGR 110, A12213, Table 1
 
   use ccepara 
   use cgrid, only: ekev
   use cread2, only: ijs,js 
   implicit none
-  integer n,k
-  real Ekev1,flog_keV,flog_eV,a(10),nene(10),nsig(10),t1,t2,t3,d,x
+  integer n,k,n_oor_h,n_oor_o
+  real Ekev1,flog_keV,flog_eV,a(10),nene(10),nsig(10),t1,t2,t3,d,x,sig_ls
+  real e_min_oor,e_max_oor
   data a/1.2e-19,32.0,4.15e-3,2.35e-9,0.792,    &
          2.94e-2,7.26e-3,8.45e-4,8.35e-4,0.563/
 
@@ -2666,25 +2669,41 @@
             3.2e-20,2.8e-20,2.5e-20,1.8e-20,1.4e-20/
 
   do n=1,ijs
+     n_oor_h=0; n_oor_o=0
+     e_min_oor=1.e30; e_max_oor=-1.
      do k=1,iw
         Ekev1=ekev(n,k)
         flog_keV=log10(Ekev1)
         flog_eV=flog_keV+3.
 
-        ! cross section of ion-H 
+        ! cross section of ion-H
         x=flog_keV
         if (x.lt.-2.) x=-2.
         d=-99.
-        if (js(n).eq.1) &      ! cross section of H+-H
-           d=-18.767-0.11017*x-3.8173e-2*x**2-0.1232*x**3-5.0488e-2*x**4
-        if (js(n).eq.2) &      ! cross section of O+-H
-           d=-18.987-0.10613*x-5.4841e-3*x**2-1.6262e-2*x**3-7.0554e-3*x**4
-        if (js(n).eq.3) &      ! cross section of He+-H
+        if (js(n).eq.1) then      ! H+-H: Lindsay & Stebbings (2005), Table 1 (0.005-250 keV)
+           if (Ekev1.lt.0.005.or.Ekev1.gt.250.) then
+              n_oor_h=n_oor_h+1
+              e_min_oor=min(e_min_oor,Ekev1)
+              e_max_oor=max(e_max_oor,Ekev1)
+           endif
+           sig_ls=(max(0.,4.15-0.531*log(Ekev1))**2)* &
+                  ((1.-exp(-67.3/Ekev1))**4.5)
+           ceSigma(n,k,1)=1.e-20*sig_ls      ! in m^2 (10^-16 cm^2 = 10^-20 m^2)
+        else if (js(n).eq.2) then ! O+-H: Lindsay & Stebbings (2005), Table 1 (0.025-600 keV)
+           if (Ekev1.lt.0.025.or.Ekev1.gt.600.) then
+              n_oor_o=n_oor_o+1
+              e_min_oor=min(e_min_oor,Ekev1)
+              e_max_oor=max(e_max_oor,Ekev1)
+           endif
+           sig_ls=(max(0.,3.13-0.170*log(Ekev1))**2)* &
+                  ((1.-exp(-87.5/Ekev1))**0.8)
+           ceSigma(n,k,1)=1.e-20*sig_ls      ! in m^2 (10^-16 cm^2 = 10^-20 m^2)
+        else if (js(n).eq.3) then ! cross section of He+-H
            d=-20.789+0.92316*x-0.68017*x**2+0.66153*x**3-0.20998*x**4
-        if (js(n).eq.4) &      ! cross section of N+-H
-          call lintp(nene,log10(nsig),10,Ekev1,d)
-        if (js(n).le.4) then
-           ceSigma(n,k,1)=10.**d      ! cross section with [H] in m^2
+           ceSigma(n,k,1)=10.**d             ! cross section with [H] in m^2
+        else if (js(n).eq.4) then ! cross section of N+-H
+           call lintp(nene,log10(nsig),10,Ekev1,d)
+           ceSigma(n,k,1)=10.**d             ! cross section with [H] in m^2
         else
            ceSigma(n,k,1)=0.
         endif
@@ -2700,6 +2719,12 @@
         if (js(n).eq.2) &      ! cross section of O+-O
            ceSigma(n,k,2)=1.e-20*(32.078-4.911*flog_eV)  ! in m^2, Lindsay
      enddo
+     if (n_oor_h.gt.0) write(*,'(a,i3,a,1p,e10.3,a,e10.3,a)') &
+        'Warning: H+-H CX LS2005 extrapolated for ',n_oor_h, &
+        ' bins (E=',e_min_oor,' to ',e_max_oor,' keV; valid 0.005-250 keV)'
+     if (n_oor_o.gt.0) write(*,'(a,i3,a,1p,e10.3,a,e10.3,a)') &
+        'Warning: O+-H CX LS2005 extrapolated for ',n_oor_o, &
+        ' bins (E=',e_min_oor,' to ',e_max_oor,' keV; valid 0.025-600 keV)'
   enddo
 
   end subroutine find_ceSigma
